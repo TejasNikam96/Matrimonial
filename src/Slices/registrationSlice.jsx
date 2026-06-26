@@ -1,21 +1,6 @@
-// registrationSlice.jsx
+// registrationSlice.js
 // -----------------------------------------------------------------------------
-// Redux Toolkit slice for the "Enroll Form" (Personal -> Horoscope -> Education
-// -> Address -> Family -> Expectation). Holds the data for every step, the
-// active step pointer, and the async submission lifecycle.
-//
-// Install:
-//   npm install @reduxjs/toolkit react-redux
-//
-// Wire into your store:
-//   import { configureStore } from '@reduxjs/toolkit';
-//   import registrationReducer from './registrationSlice';
-//
-//   export const store = configureStore({
-//     reducer: { registration: registrationReducer },
-//   });
-//
-// Point this at your real API. Falls back to '/api' if no env var is set.
+// Redux Toolkit slice for the "Enroll Form" with Payment support
 // -----------------------------------------------------------------------------
 
 import { createSlice, createAsyncThunk } from '@reduxjs/toolkit';
@@ -108,6 +93,10 @@ const initialState = {
   status: 'idle', // 'idle' | 'loading' | 'succeeded' | 'failed'
   error: null,
   successMessage: null,
+  // Payment state
+  paymentStatus: 'idle', // 'idle' | 'loading' | 'succeeded' | 'failed'
+  paymentError: null,
+  paymentData: null,
 };
 
 // ---------------------------------------------------------------------------
@@ -140,12 +129,51 @@ export const submitRegistration = createAsyncThunk(
   }
 );
 
+// ---------------------------------------------------------------------------
+// Async thunk: POST payment verification
+// ---------------------------------------------------------------------------
+export const submitPayment = createAsyncThunk(
+  'registration/submitPayment',
+  async (paymentData, { rejectWithValue }) => {
+    try {
+      // Create FormData for file upload
+      const formData = new FormData();
+      formData.append('transactionId', paymentData.transactionId);
+      formData.append('upiId', paymentData.upiId);
+      formData.append('amount', paymentData.amount);
+      formData.append('registrationId', paymentData.registrationId);
+      
+      if (paymentData.screenshot) {
+        formData.append('screenshot', paymentData.screenshot);
+      }
+
+      const response = await fetch(`${API_BASE_URL}/payment/verify`, {
+        method: 'POST',
+        body: formData,
+      });
+
+      if (!response.ok) {
+        const errorBody = await response.json().catch(() => null);
+        return rejectWithValue(
+          (errorBody && errorBody.message) ||
+            `Payment verification failed (status ${response.status}).`
+        );
+      }
+
+      return await response.json();
+    } catch (err) {
+      return rejectWithValue(
+        err.message || 'Network error. Please check your connection and try again.'
+      );
+    }
+  }
+);
+
 const registrationSlice = createSlice({
   name: 'registration',
   initialState,
   reducers: {
     // Generic field updater used by every step.
-    // dispatch(updateField({ section: 'personal', field: 'firstName', value }))
     updateField: (state, action) => {
       const { section, field, value } = action.payload;
       if (state.formData[section] && field in state.formData[section]) {
@@ -168,15 +196,27 @@ const registrationSlice = createSlice({
       state.status = 'idle';
       state.error = null;
       state.successMessage = null;
+      state.paymentStatus = 'idle';
+      state.paymentError = null;
+      state.paymentData = null;
     },
     clearSubmissionStatus: (state) => {
       state.status = 'idle';
       state.error = null;
       state.successMessage = null;
     },
+    setPaymentDetails: (state, action) => {
+      state.paymentData = { ...state.paymentData, ...action.payload };
+    },
+    resetPaymentStatus: (state) => {
+      state.paymentStatus = 'idle';
+      state.paymentError = null;
+      state.paymentData = null;
+    },
   },
   extraReducers: (builder) => {
     builder
+      // Registration
       .addCase(submitRegistration.pending, (state) => {
         state.status = 'loading';
         state.error = null;
@@ -186,10 +226,30 @@ const registrationSlice = createSlice({
         state.successMessage =
           (action.payload && action.payload.message) ||
           'Your profile has been submitted successfully!';
+        state.paymentData = { 
+          ...state.paymentData, 
+          registrationId: action.payload.id || action.payload.registrationId 
+        };
       })
       .addCase(submitRegistration.rejected, (state, action) => {
         state.status = 'failed';
         state.error = action.payload || 'Something went wrong. Please try again.';
+      })
+      // Payment
+      .addCase(submitPayment.pending, (state) => {
+        state.paymentStatus = 'loading';
+        state.paymentError = null;
+      })
+      .addCase(submitPayment.fulfilled, (state, action) => {
+        state.paymentStatus = 'succeeded';
+        state.paymentData = { ...state.paymentData, ...action.payload };
+        state.paymentError = null;
+        state.successMessage = 'Payment verified! Registration complete.';
+        state.status = 'succeeded';
+      })
+      .addCase(submitPayment.rejected, (state, action) => {
+        state.paymentStatus = 'failed';
+        state.paymentError = action.payload || 'Payment verification failed. Please try again.';
       });
   },
 });
@@ -201,6 +261,8 @@ export const {
   goToStep,
   resetForm,
   clearSubmissionStatus,
+  setPaymentDetails,
+  resetPaymentStatus,
 } = registrationSlice.actions;
 
 export default registrationSlice.reducer;
