@@ -1,0 +1,529 @@
+
+
+import React, { useState } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+
+import '../../assets/css/Registration.css';
+import { resetForm , 
+  updateField,
+  nextStep,
+  prevStep,
+  goToStep,
+  submitRegistration,
+  clearSubmissionStatus,
+  STEP_LABELS,} from '../../Slices/registrationSlice';
+
+
+const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
+const MONTH_OPTIONS = [
+  { value: '01', label: 'Jan' }, { value: '02', label: 'Feb' }, { value: '03', label: 'Mar' },
+  { value: '04', label: 'Apr' }, { value: '05', label: 'May' }, { value: '06', label: 'Jun' },
+  { value: '07', label: 'Jul' }, { value: '08', label: 'Aug' }, { value: '09', label: 'Sep' },
+  { value: '10', label: 'Oct' }, { value: '11', label: 'Nov' }, { value: '12', label: 'Dec' },
+];
+const CURRENT_YEAR = new Date().getFullYear();
+const YEAR_OPTIONS = Array.from({ length: 100 }, (_, i) => String(CURRENT_YEAR - i));
+
+const SUB_CASTE_OPTIONS = ['96 Kuli', '92 Kuli', 'Deshmukh', 'Patil', 'Other'];
+const MARITAL_STATUS_OPTIONS = ['Unmarried Boy', 'Unmarried Girl', 'Divorced', 'Widow / Widower', 'Awaiting Divorce'];
+const HEIGHT_FEET_OPTIONS = ['4', '5', '6', '7'];
+const HEIGHT_INCH_OPTIONS = Array.from({ length: 12 }, (_, i) => String(i).padStart(2, '0'));
+const WEIGHT_OPTIONS = Array.from({ length: 91 }, (_, i) => String(30 + i));
+const BLOOD_GROUP_OPTIONS = ['A+', 'A-', 'B+', 'B-', 'O+', 'O-', 'AB+', 'AB-'];
+const COMPLEXION_OPTIONS = ['Very Fair', 'Fair', 'Wheatish', 'Dark'];
+const YES_NO_OPTIONS = ['No', 'Yes'];
+const DIET_OPTIONS = ['Vegetarian', 'Non-Vegetarian', 'Eggetarian', 'Vegan'];
+
+const RASHI_OPTIONS = [
+  'Mesh (Aries)', 'Vrishabha (Taurus)', 'Mithun (Gemini)', 'Kark (Cancer)', 'Sinh (Leo)',
+  'Kanya (Virgo)', 'Tula (Libra)', 'Vrishchik (Scorpio)', 'Dhanu (Sagittarius)',
+  'Makar (Capricorn)', 'Kumbha (Aquarius)', 'Meen (Pisces)',
+];
+const NAKSHATRA_OPTIONS = [
+  'Ashwini', 'Bharani', 'Krittika', 'Rohini', 'Mrigashira', 'Ardra', 'Punarvasu', 'Pushya',
+  'Ashlesha', 'Magha', 'Purva Phalguni', 'Uttara Phalguni', 'Hasta', 'Chitra', 'Swati',
+  'Vishakha', 'Anuradha', 'Jyeshtha', 'Mula', 'Purva Ashadha', 'Uttara Ashadha', 'Shravana',
+  'Dhanishta', 'Shatabhisha', 'Purva Bhadrapada', 'Uttara Bhadrapada', 'Revati',
+];
+const CHARAN_OPTIONS = ['1', '2', '3', '4'];
+const GAN_OPTIONS = ['Dev', 'Manushya', 'Rakshas'];
+const MANGLIK_OPTIONS = ['No', 'Anshik (Partial)', 'Yes'];
+
+const EDUCATION_OPTIONS = ['10th', '12th', 'Diploma', "Bachelor's Degree", "Master's Degree", 'PhD / Doctorate', 'Other'];
+const OCCUPATION_OPTIONS = ['Private Job', 'Government Job', 'Business', 'Self-Employed', 'Student', 'Not Working'];
+const INCOME_OPTIONS = ['Below 2 LPA', '2 - 5 LPA', '5 - 10 LPA', '10 - 15 LPA', '15 - 25 LPA', '25+ LPA'];
+
+const STATE_OPTIONS = ['Maharashtra', 'Gujarat', 'Karnataka', 'Madhya Pradesh', 'Goa', 'Delhi', 'Other'];
+
+const FAMILY_TYPE_OPTIONS = ['Nuclear', 'Joint'];
+const FAMILY_STATUS_OPTIONS = ['Middle Class', 'Upper Middle Class', 'Rich / Affluent'];
+const SIBLING_OPTIONS = Array.from({ length: 9 }, (_, i) => String(i));
+
+const AGE_RANGE_OPTIONS = Array.from({ length: 43 }, (_, i) => String(18 + i));
+const HEIGHT_RANGE_OPTIONS = (() => {
+  const list = [];
+  for (let f = 4; f <= 7; f += 1) {
+    for (let i = 0; i <= 11; i += 1) list.push(`${f}'${i}"`);
+  }
+  return list;
+})();
+
+/* ----------------------------------------------------------------------- */
+/* Small reusable field components                                         */
+/* ----------------------------------------------------------------------- */
+
+const FieldSelect = ({ label, required, value, onChange, options, placeholder = 'Select', error, disabled }) => (
+  <div className="ef-field">
+    <label className="ef-field__label">
+      {required && <span className="ef-field__asterisk">*</span>}{label}
+    </label>
+    <select
+      className={`ef-select${error ? ' ef-input--error' : ''}`}
+      value={value}
+      onChange={onChange}
+      disabled={disabled}
+    >
+      <option value="">{placeholder}</option>
+      {options.map((opt) => {
+        const optValue = typeof opt === 'object' ? opt.value : opt;
+        const optLabel = typeof opt === 'object' ? opt.label : opt;
+        return (
+          <option key={optValue} value={optValue}>{optLabel}</option>
+        );
+      })}
+    </select>
+    {error && <span className="ef-field__error">{error}</span>}
+  </div>
+);
+
+const FieldText = ({ label, required, value, onChange, placeholder, error, disabled, type = 'text', maxLength }) => (
+  <div className="ef-field">
+    <label className="ef-field__label">
+      {required && <span className="ef-field__asterisk">*</span>}{label}
+    </label>
+    <input
+      type={type}
+      className={`ef-input${error ? ' ef-input--error' : ''}`}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      disabled={disabled}
+      maxLength={maxLength}
+    />
+    {error && <span className="ef-field__error">{error}</span>}
+  </div>
+);
+
+const FieldTextArea = ({ label, required, value, onChange, placeholder, error, disabled, rows = 3 }) => (
+  <div className="ef-field ef-field--full">
+    <label className="ef-field__label">
+      {required && <span className="ef-field__asterisk">*</span>}{label}
+    </label>
+    <textarea
+      className={`ef-textarea${error ? ' ef-input--error' : ''}`}
+      value={value}
+      onChange={onChange}
+      placeholder={placeholder}
+      disabled={disabled}
+      rows={rows}
+    />
+    {error && <span className="ef-field__error">{error}</span>}
+  </div>
+);
+
+/* A field pair that holds two side-by-side selects (used for DOB / height) */
+const FieldSplit = ({ label, required, error, children }) => (
+  <div className="ef-field">
+    <label className="ef-field__label">
+      {required && <span className="ef-field__asterisk">*</span>}{label}
+    </label>
+    <div className="ef-split">{children}</div>
+    {error && <span className="ef-field__error">{error}</span>}
+  </div>
+);
+
+/* ----------------------------------------------------------------------- */
+/* Step components                                                          */
+/* ----------------------------------------------------------------------- */
+
+const PersonalStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldText label="First Name" required value={data.firstName} onChange={onChange('firstName')} error={errors.firstName} />
+    <FieldText label="Middle Name" value={data.middleName} onChange={onChange('middleName')} />
+
+    <FieldText label="Last Name" required value={data.lastName} onChange={onChange('lastName')} error={errors.lastName} />
+    <FieldSplit label="Date of Birth (18+ only)" required error={errors.dob}>
+      <select className="ef-select ef-select--sm" value={data.dobDay} onChange={onChange('dobDay')}>
+        <option value="">DD</option>
+        {DAY_OPTIONS.map((d) => <option key={d} value={d}>{d}</option>)}
+      </select>
+      <select className="ef-select ef-select--sm" value={data.dobMonth} onChange={onChange('dobMonth')}>
+        <option value="">MM</option>
+        {MONTH_OPTIONS.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
+      </select>
+      <select className="ef-select ef-select--sm" value={data.dobYear} onChange={onChange('dobYear')}>
+        <option value="">YYYY</option>
+        {YEAR_OPTIONS.map((y) => <option key={y} value={y}>{y}</option>)}
+      </select>
+    </FieldSplit>
+
+    <FieldSelect label="Sub Cast" value={data.subCaste} onChange={onChange('subCaste')} options={SUB_CASTE_OPTIONS} />
+    <FieldSelect label="Marital Status" required value={data.maritalStatus} onChange={onChange('maritalStatus')} options={MARITAL_STATUS_OPTIONS} error={errors.maritalStatus} />
+
+    <FieldSplit label="Height">
+      <select className="ef-select ef-select--sm" value={data.heightFeet} onChange={onChange('heightFeet')}>
+        <option value="">ft</option>
+        {HEIGHT_FEET_OPTIONS.map((f) => <option key={f} value={f}>{f}</option>)}
+      </select>
+      <select className="ef-select ef-select--sm" value={data.heightInches} onChange={onChange('heightInches')}>
+        <option value="">in</option>
+        {HEIGHT_INCH_OPTIONS.map((i) => <option key={i} value={i}>{i}</option>)}
+      </select>
+    </FieldSplit>
+    <FieldSelect label="Weight" value={data.weight} onChange={onChange('weight')} options={WEIGHT_OPTIONS} />
+
+    <FieldSelect label="Blood Group" value={data.bloodGroup} onChange={onChange('bloodGroup')} options={BLOOD_GROUP_OPTIONS} />
+    <FieldSelect label="Complexion" value={data.complexion} onChange={onChange('complexion')} options={COMPLEXION_OPTIONS} />
+
+    <FieldSelect label="Physical Disabilities" value={data.physicalDisability} onChange={onChange('physicalDisability')} options={YES_NO_OPTIONS} />
+    <FieldText
+      label="If Yes, Please Specify"
+      value={data.disabilityDetails}
+      onChange={onChange('disabilityDetails')}
+      disabled={data.physicalDisability !== 'Yes'}
+      placeholder={data.physicalDisability === 'Yes' ? 'Please specify' : 'N/A'}
+    />
+
+    <FieldSelect label="Diet" value={data.diet} onChange={onChange('diet')} options={DIET_OPTIONS} placeholder="N/A" />
+    <FieldSelect label="Spectacles" value={data.spectacles} onChange={onChange('spectacles')} options={YES_NO_OPTIONS} />
+  </div>
+);
+
+const HoroscopeStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldSelect label="Rashi" value={data.rashi} onChange={onChange('rashi')} options={RASHI_OPTIONS} />
+    <FieldSelect label="Nakshatra" value={data.nakshatra} onChange={onChange('nakshatra')} options={NAKSHATRA_OPTIONS} />
+
+    <FieldSelect label="Charan / Pada" value={data.charan} onChange={onChange('charan')} options={CHARAN_OPTIONS} />
+    <FieldSelect label="Gan" value={data.gan} onChange={onChange('gan')} options={GAN_OPTIONS} />
+
+    <FieldText label="Gotra" value={data.gotra} onChange={onChange('gotra')} placeholder="e.g. Kashyap" />
+    <FieldSelect label="Manglik" value={data.manglik} onChange={onChange('manglik')} options={MANGLIK_OPTIONS} />
+
+    <FieldText label="Birth Time" type="time" value={data.birthTime} onChange={onChange('birthTime')} />
+    <FieldText label="Birth Place" value={data.birthPlace} onChange={onChange('birthPlace')} placeholder="City of birth" />
+  </div>
+);
+
+const EducationStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldSelect label="Highest Education" required value={data.highestEducation} onChange={onChange('highestEducation')} options={EDUCATION_OPTIONS} error={errors.highestEducation} />
+    <FieldText label="Field of Study" value={data.fieldOfStudy} onChange={onChange('fieldOfStudy')} placeholder="e.g. Computer Engineering" />
+
+    <FieldText label="College / Institution" value={data.institution} onChange={onChange('institution')} />
+    <FieldSelect label="Occupation" required value={data.occupation} onChange={onChange('occupation')} options={OCCUPATION_OPTIONS} error={errors.occupation} />
+
+    <FieldText label="Employer / Company" value={data.employer} onChange={onChange('employer')} />
+    <FieldSelect label="Annual Income" value={data.annualIncome} onChange={onChange('annualIncome')} options={INCOME_OPTIONS} />
+  </div>
+);
+
+const AddressStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldText label="Country" value={data.country} onChange={onChange('country')} disabled />
+    <FieldSelect label="State" required value={data.state} onChange={onChange('state')} options={STATE_OPTIONS} error={errors.state} />
+
+    <FieldText label="City" required value={data.city} onChange={onChange('city')} error={errors.city} />
+    <FieldText label="Pincode" value={data.pincode} onChange={onChange('pincode')} maxLength={6} error={errors.pincode} placeholder="6-digit pincode" />
+
+    <FieldTextArea label="Permanent Address" required value={data.permanentAddress} onChange={onChange('permanentAddress')} error={errors.permanentAddress} />
+
+    <div className="ef-field ef-field--full ef-checkbox-row">
+      <label className="ef-checkbox">
+        <input type="checkbox" checked={data.sameAsPermanent} onChange={onChange('sameAsPermanent')} />
+        Current address is same as permanent address
+      </label>
+    </div>
+
+    {!data.sameAsPermanent && (
+      <FieldTextArea label="Current Address" value={data.currentAddress} onChange={onChange('currentAddress')} />
+    )}
+  </div>
+);
+
+const FamilyStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldText label="Father's Name" required value={data.fatherName} onChange={onChange('fatherName')} error={errors.fatherName} />
+    <FieldText label="Father's Occupation" value={data.fatherOccupation} onChange={onChange('fatherOccupation')} />
+
+    <FieldText label="Mother's Name" required value={data.motherName} onChange={onChange('motherName')} error={errors.motherName} />
+    <FieldText label="Mother's Occupation" value={data.motherOccupation} onChange={onChange('motherOccupation')} />
+
+    <FieldSelect label="No. of Siblings" value={data.siblings} onChange={onChange('siblings')} options={SIBLING_OPTIONS} />
+    <FieldSelect label="Family Type" value={data.familyType} onChange={onChange('familyType')} options={FAMILY_TYPE_OPTIONS} />
+
+    <FieldSelect label="Family Status" value={data.familyStatus} onChange={onChange('familyStatus')} options={FAMILY_STATUS_OPTIONS} />
+  </div>
+);
+
+const ExpectationStep = ({ data, errors, onChange }) => (
+  <div className="ef-grid">
+    <FieldSplit label="Expected Age Range" required error={errors.age}>
+      <select className="ef-select ef-select--sm" value={data.ageFrom} onChange={onChange('ageFrom')}>
+        <option value="">From</option>
+        {AGE_RANGE_OPTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select>
+      <select className="ef-select ef-select--sm" value={data.ageTo} onChange={onChange('ageTo')}>
+        <option value="">To</option>
+        {AGE_RANGE_OPTIONS.map((a) => <option key={a} value={a}>{a}</option>)}
+      </select>
+    </FieldSplit>
+
+    <FieldSplit label="Expected Height Range">
+      <select className="ef-select ef-select--sm" value={data.heightFrom} onChange={onChange('heightFrom')}>
+        <option value="">From</option>
+        {HEIGHT_RANGE_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+      </select>
+      <select className="ef-select ef-select--sm" value={data.heightTo} onChange={onChange('heightTo')}>
+        <option value="">To</option>
+        {HEIGHT_RANGE_OPTIONS.map((h) => <option key={h} value={h}>{h}</option>)}
+      </select>
+    </FieldSplit>
+
+    <FieldSelect label="Expected Education" value={data.education} onChange={onChange('education')} options={EDUCATION_OPTIONS} />
+    <FieldSelect label="Expected Occupation" value={data.occupation} onChange={onChange('occupation')} options={OCCUPATION_OPTIONS} />
+
+    <FieldText label="Preferred Location" value={data.location} onChange={onChange('location')} placeholder="City / State" />
+
+    <FieldTextArea label="Other Preferences" value={data.otherPreferences} onChange={onChange('otherPreferences')} placeholder="Anything else you're looking for in a match" rows={4} />
+  </div>
+);
+
+/* ----------------------------------------------------------------------- */
+/* Stepper                                                                  */
+/* ----------------------------------------------------------------------- */
+
+const Stepper = ({ current, labels, onStepClick }) => (
+  <div className="ef-stepper">
+    {labels.map((label, idx) => {
+      const stepNum = idx + 1;
+      const state = stepNum === current ? 'active' : stepNum < current ? 'done' : 'pending';
+      return (
+        <React.Fragment key={label}>
+          <button
+            type="button"
+            className={`ef-step ef-step--${state}`}
+            onClick={() => stepNum < current && onStepClick(stepNum)}
+            disabled={stepNum >= current}
+          >
+            <span className="ef-step__circle">{stepNum < current ? '✓' : stepNum}</span>
+            <span className="ef-step__label">{label}</span>
+          </button>
+          {idx < labels.length - 1 && <span className={`ef-step__line${stepNum < current ? ' ef-step__line--done' : ''}`} />}
+        </React.Fragment>
+      );
+    })}
+  </div>
+);
+
+/* ----------------------------------------------------------------------- */
+/* Validation                                                               */
+/* ----------------------------------------------------------------------- */
+
+const calculateAge = (day, month, year) => {
+  if (!day || !month || !year) return null;
+  const dob = new Date(Number(year), Number(month) - 1, Number(day));
+  const today = new Date();
+  let age = today.getFullYear() - dob.getFullYear();
+  const hadBirthdayThisYear =
+    today.getMonth() > dob.getMonth() ||
+    (today.getMonth() === dob.getMonth() && today.getDate() >= dob.getDate());
+  if (!hadBirthdayThisYear) age -= 1;
+  return age;
+};
+
+const validateStep = (step, formData) => {
+  const errors = {};
+
+  if (step === 1) {
+    const p = formData.personal;
+    if (!p.firstName.trim()) errors.firstName = 'First name is required.';
+    if (!p.lastName.trim()) errors.lastName = 'Last name is required.';
+    if (!p.dobDay || !p.dobMonth || !p.dobYear) {
+      errors.dob = 'Please select your complete date of birth.';
+    } else {
+      const age = calculateAge(p.dobDay, p.dobMonth, p.dobYear);
+      if (age === null || age < 18) {
+        errors.dob = 'You must be 18 years or older to register.';
+      }
+    }
+    if (!p.maritalStatus) errors.maritalStatus = 'Please select marital status.';
+  }
+
+  if (step === 3) {
+    const e = formData.education;
+    if (!e.highestEducation) errors.highestEducation = 'Please select highest education.';
+    if (!e.occupation) errors.occupation = 'Please select occupation.';
+  }
+
+  if (step === 4) {
+    const a = formData.address;
+    if (!a.state) errors.state = 'Please select a state.';
+    if (!a.city.trim()) errors.city = 'City is required.';
+    if (a.pincode && !/^\d{6}$/.test(a.pincode)) errors.pincode = 'Pincode must be 6 digits.';
+    if (!a.permanentAddress.trim()) errors.permanentAddress = 'Permanent address is required.';
+  }
+
+  if (step === 5) {
+    const f = formData.family;
+    if (!f.fatherName.trim()) errors.fatherName = "Father's name is required.";
+    if (!f.motherName.trim()) errors.motherName = "Mother's name is required.";
+  }
+
+  if (step === 6) {
+    const x = formData.expectation;
+    if (!x.ageFrom || !x.ageTo) {
+      errors.age = 'Please select an expected age range.';
+    } else if (Number(x.ageFrom) > Number(x.ageTo)) {
+      errors.age = '"From" age cannot be greater than "To" age.';
+    }
+  }
+
+  return errors;
+};
+
+/* ----------------------------------------------------------------------- */
+/* Main component                                                           */
+/* ----------------------------------------------------------------------- */
+
+const Registration = () => {
+  const dispatch = useDispatch();
+  const { step, totalSteps, formData, status, error, successMessage } = useSelector(
+    (state) => state.registration
+  );
+  const [stepErrors, setStepErrors] = useState({});
+
+  const handleChange = (section, field) => (e) => {
+    const { value, type, checked } = e.target;
+    dispatch(updateField({ section, field, value: type === 'checkbox' ? checked : value }));
+  };
+
+  const goNext = () => {
+    const errors = validateStep(step, formData);
+    setStepErrors(errors);
+    if (Object.keys(errors).length === 0) dispatch(nextStep());
+  };
+
+  const goPrev = () => {
+    setStepErrors({});
+    dispatch(prevStep());
+  };
+
+  const handleStepperClick = (target) => {
+    setStepErrors({});
+    dispatch(goToStep(target));
+  };
+
+  const handleSubmit = () => {
+    const errors = validateStep(step, formData);
+    setStepErrors(errors);
+    if (Object.keys(errors).length === 0) {
+      dispatch(submitRegistration(formData));
+    }
+  };
+
+  const handleStartOver = () => {
+    setStepErrors({});
+    dispatch(resetForm());
+  };
+
+  const stepComponents = {
+    1: <PersonalStep data={formData.personal} errors={stepErrors} onChange={(f) => handleChange('personal', f)} />,
+    2: <HoroscopeStep data={formData.horoscope} errors={stepErrors} onChange={(f) => handleChange('horoscope', f)} />,
+    3: <EducationStep data={formData.education} errors={stepErrors} onChange={(f) => handleChange('education', f)} />,
+    4: <AddressStep data={formData.address} errors={stepErrors} onChange={(f) => handleChange('address', f)} />,
+    5: <FamilyStep data={formData.family} errors={stepErrors} onChange={(f) => handleChange('family', f)} />,
+    6: <ExpectationStep data={formData.expectation} errors={stepErrors} onChange={(f) => handleChange('expectation', f)} />,
+  };
+
+  if (status === 'succeeded') {
+    return (
+      <div className="ef-page">
+        <div className="ef-brandbar">
+          <span className="ef-brandbar__icon">♥</span>
+        </div>
+        <div className="ef-card ef-card--success">
+          <div className="ef-success__icon">✓</div>
+          <h2 className="ef-success__title">Profile Submitted</h2>
+          <p className="ef-success__text">{successMessage}</p>
+          <button type="button" className="ef-btn ef-btn--primary" onClick={handleStartOver}>
+            Register Another Profile
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="ef-page">
+      <div className="ef-brandbar">
+      </div>
+
+      <div className="ef-card">
+        <div className="ef-card__header">
+          <h1 className="ef-title">
+            Enroll Form <span className="ef-title__note">(Only users aged 18 years and above can register.)</span>
+          </h1>
+        </div>
+
+        <Stepper current={step} labels={STEP_LABELS} onStepClick={handleStepperClick} />
+
+        <div className="ef-section-title">{STEP_LABELS[step - 1]} Details</div>
+        <div className="ef-divider" />
+
+        {status === 'failed' && error && (
+          <div className="ef-banner ef-banner--error">
+            <span>{error}</span>
+            <button type="button" className="ef-banner__close" onClick={() => dispatch(clearSubmissionStatus())}>×</button>
+          </div>
+        )}
+
+        <form onSubmit={(e) => e.preventDefault()}>
+          {stepComponents[step]}
+
+          <div className="ef-actions">
+            <button
+              type="button"
+              className="ef-btn ef-btn--ghost"
+              onClick={goPrev}
+              disabled={step === 1}
+            >
+              Previous
+            </button>
+
+            {step < totalSteps ? (
+              <button type="button" className="ef-btn ef-btn--primary" onClick={goNext}>
+                Next
+              </button>
+            ) : (
+              <button
+                type="button"
+                className="ef-btn ef-btn--primary"
+                onClick={handleSubmit}
+                disabled={status === 'loading'}
+              >
+                {status === 'loading' ? (
+                  <span className="ef-spinner-wrap"><span className="ef-spinner" /> Submitting…</span>
+                ) : (
+                  'Submit'
+                )}
+              </button>
+            )}
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+};
+
+export default Registration;
