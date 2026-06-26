@@ -1,19 +1,21 @@
-
-
-import React, { useState } from 'react';
+import React, { useState, useRef } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 
 import '../../assets/css/Registration.css';
-import { resetForm , 
+import { 
+  resetForm, 
   updateField,
   nextStep,
   prevStep,
   goToStep,
   submitRegistration,
   clearSubmissionStatus,
-  STEP_LABELS,} from '../../Slices/registrationSlice';
+  STEP_LABELS,
+  submitPayment,
+  resetPaymentStatus,
+} from '../../Slices/registrationSlice';
 
-
+// All your existing constants
 const DAY_OPTIONS = Array.from({ length: 31 }, (_, i) => String(i + 1).padStart(2, '0'));
 const MONTH_OPTIONS = [
   { value: '01', label: 'Jan' }, { value: '02', label: 'Feb' }, { value: '03', label: 'Mar' },
@@ -131,7 +133,6 @@ const FieldTextArea = ({ label, required, value, onChange, placeholder, error, d
   </div>
 );
 
-/* A field pair that holds two side-by-side selects (used for DOB / height) */
 const FieldSplit = ({ label, required, error, children }) => (
   <div className="ef-field">
     <label className="ef-field__label">
@@ -141,6 +142,230 @@ const FieldSplit = ({ label, required, error, children }) => (
     {error && <span className="ef-field__error">{error}</span>}
   </div>
 );
+
+/* ----------------------------------------------------------------------- */
+/* Payment Dialog Component                                                */
+/* ----------------------------------------------------------------------- */
+
+const PaymentDialog = ({ isOpen, onClose, onPaymentSubmit, isLoading }) => {
+  const [transactionId, setTransactionId] = useState('');
+  const [screenshot, setScreenshot] = useState(null);
+  const [screenshotPreview, setScreenshotPreview] = useState(null);
+  const [error, setError] = useState('');
+  const fileInputRef = useRef(null);
+
+  const UPI_ID = 'shubhvivah@paytm';
+  const PHONE_PAY_NUMBER = '9876543210';
+  const GOOGLE_PAY_NUMBER = '9876543210';
+  const QR_CODE_URL = 'https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=upi://pay?pa=shubhvivah@paytm&pn=ShubhVivah&cu=INR&am=1000';
+
+  const handleFileChange = (e) => {
+    const file = e.target.files[0];
+    if (file) {
+      if (file.size > 5 * 1024 * 1024) {
+        setError('File size should be less than 5MB');
+        return;
+      }
+      if (!file.type.startsWith('image/')) {
+        setError('Please upload an image file');
+        return;
+      }
+      setScreenshot(file);
+      setScreenshotPreview(URL.createObjectURL(file));
+      setError('');
+    }
+  };
+
+  const handleCopyUPI = () => {
+    navigator.clipboard.writeText(UPI_ID);
+    alert('UPI ID copied to clipboard!');
+  };
+
+  const handleSubmitPayment = () => {
+    if (!transactionId.trim()) {
+      setError('Please enter transaction ID');
+      return;
+    }
+    if (!screenshot) {
+      setError('Please upload payment screenshot');
+      return;
+    }
+
+    const paymentData = {
+      transactionId: transactionId.trim(),
+      screenshot: screenshot,
+      upiId: UPI_ID,
+      amount: 1000,
+    };
+
+    onPaymentSubmit(paymentData);
+  };
+
+  const resetFormFields = () => {
+    setTransactionId('');
+    setScreenshot(null);
+    setScreenshotPreview(null);
+    setError('');
+    if (fileInputRef.current) {
+      fileInputRef.current.value = '';
+    }
+  };
+
+  const handleClose = () => {
+    resetFormFields();
+    onClose();
+  };
+
+  if (!isOpen) return null;
+
+  return (
+    <div className="ef-dialog-overlay" onClick={handleClose}>
+      <div className="ef-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="ef-dialog__header">
+          <h2 className="ef-dialog__title">Make Payment</h2>
+          <button className="ef-dialog__close" onClick={handleClose}>×</button>
+        </div>
+
+        <div className="ef-dialog__body">
+          <div className="ef-payment-details">
+            <div className="ef-payment-amount">
+              <span className="ef-payment-label">Registration Fee:</span>
+              <span className="ef-payment-value">₹1,000</span>
+            </div>
+
+            <div className="ef-payment-methods">
+              <h3 className="ef-payment-methods-title">Payment Options</h3>
+              
+              <div className="ef-payment-qr-section">
+                <div className="ef-payment-qr-wrapper">
+                  <img 
+                    src={QR_CODE_URL} 
+                    alt="Payment QR Code" 
+                    className="ef-payment-qr"
+                  />
+                </div>
+                <div className="ef-payment-qr-info">
+                  <p>Scan QR code with any UPI app</p>
+                </div>
+              </div>
+
+              <div className="ef-payment-upi-section">
+                <div className="ef-payment-upi-row">
+                  <span className="ef-payment-label">UPI ID:</span>
+                  <span className="ef-payment-value">{UPI_ID}</span>
+                  <button 
+                    className="ef-btn ef-btn--sm ef-btn--ghost" 
+                    onClick={handleCopyUPI}
+                  >
+                    Copy
+                  </button>
+                </div>
+              </div>
+
+              <div className="ef-payment-apps">
+                <div className="ef-payment-app-item">
+                  <span className="ef-payment-app-icon">📱</span>
+                  <div className="ef-payment-app-details">
+                    <span className="ef-payment-app-name">PhonePe</span>
+                    <span className="ef-payment-app-number">{PHONE_PAY_NUMBER}</span>
+                  </div>
+                </div>
+                <div className="ef-payment-app-item">
+                  <span className="ef-payment-app-icon">📱</span>
+                  <div className="ef-payment-app-details">
+                    <span className="ef-payment-app-name">Google Pay</span>
+                    <span className="ef-payment-app-number">{GOOGLE_PAY_NUMBER}</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="ef-payment-divider">
+                <span>OR</span>
+              </div>
+
+              <div className="ef-payment-form">
+                <div className="ef-payment-field">
+                  <label className="ef-field__label">
+                    <span className="ef-field__asterisk">*</span>Transaction ID
+                  </label>
+                  <input
+                    type="text"
+                    className="ef-input"
+                    value={transactionId}
+                    onChange={(e) => setTransactionId(e.target.value)}
+                    placeholder="Enter transaction ID from your UPI app"
+                  />
+                </div>
+
+                <div className="ef-payment-field">
+                  <label className="ef-field__label">
+                    <span className="ef-field__asterisk">*</span>Upload Payment Screenshot
+                  </label>
+                  <div className="ef-payment-upload">
+                    <input
+                      type="file"
+                      ref={fileInputRef}
+                      accept="image/*"
+                      onChange={handleFileChange}
+                      className="ef-payment-file-input"
+                    />
+                    {screenshotPreview ? (
+                      <div className="ef-payment-preview">
+                        <img src={screenshotPreview} alt="Screenshot preview" />
+                        <button 
+                          className="ef-payment-preview-remove"
+                          onClick={() => {
+                            setScreenshot(null);
+                            setScreenshotPreview(null);
+                            if (fileInputRef.current) {
+                              fileInputRef.current.value = '';
+                            }
+                          }}
+                        >
+                          ×
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="ef-payment-upload-placeholder">
+                        <span className="ef-payment-upload-icon">📷</span>
+                        <p>Click to upload screenshot</p>
+                        <small>PNG, JPG, JPEG (Max 5MB)</small>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {error && <div className="ef-payment-error">{error}</div>}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="ef-dialog__footer">
+          <button 
+            className="ef-btn ef-btn--ghost" 
+            onClick={handleClose}
+          >
+            Cancel
+          </button>
+          <button 
+            className="ef-btn ef-btn--primary" 
+            onClick={handleSubmitPayment}
+            disabled={isLoading}
+          >
+            {isLoading ? (
+              <span className="ef-spinner-wrap">
+                <span className="ef-spinner" /> Processing…
+              </span>
+            ) : (
+              'Submit Payment'
+            )}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
 
 /* ----------------------------------------------------------------------- */
 /* Step components                                                          */
@@ -398,10 +623,21 @@ const validateStep = (step, formData) => {
 
 const Registration = () => {
   const dispatch = useDispatch();
-  const { step, totalSteps, formData, status, error, successMessage } = useSelector(
-    (state) => state.registration
-  );
+  const { 
+    step, 
+    totalSteps, 
+    formData, 
+    status, 
+    error, 
+    successMessage,
+    paymentStatus,
+    paymentError,
+    paymentData,
+  } = useSelector((state) => state.registration);
+  
   const [stepErrors, setStepErrors] = useState({});
+  const [isPaymentDialogOpen, setIsPaymentDialogOpen] = useState(false);
+  const [isPaymentLoading, setIsPaymentLoading] = useState(false);
 
   const handleChange = (section, field) => (e) => {
     const { value, type, checked } = e.target;
@@ -424,11 +660,36 @@ const Registration = () => {
     dispatch(goToStep(target));
   };
 
+  const handlePaymentSubmit = async (paymentData) => {
+    setIsPaymentLoading(true);
+    try {
+      // First, submit the registration if not already submitted
+      if (status !== 'succeeded') {
+        await dispatch(submitRegistration(formData)).unwrap();
+      }
+      
+      // Then submit payment
+      await dispatch(submitPayment({
+        ...paymentData,
+        registrationId: paymentData?.registrationId || 'temp-id',
+      })).unwrap();
+      
+      setIsPaymentDialogOpen(false);
+      setIsPaymentLoading(false);
+      alert('Payment submitted successfully! Your registration is complete.');
+    } catch (err) {
+      setIsPaymentLoading(false);
+      alert('Payment submission failed. Please try again.');
+    }
+  };
+
+  // FIXED: This function now properly opens the payment dialog
   const handleSubmit = () => {
     const errors = validateStep(step, formData);
     setStepErrors(errors);
     if (Object.keys(errors).length === 0) {
-      dispatch(submitRegistration(formData));
+      // Open payment dialog
+      setIsPaymentDialogOpen(true);
     }
   };
 
@@ -446,7 +707,8 @@ const Registration = () => {
     6: <ExpectationStep data={formData.expectation} errors={stepErrors} onChange={(f) => handleChange('expectation', f)} />,
   };
 
-  if (status === 'succeeded') {
+  // Success screen after payment
+  if (status === 'succeeded' && paymentStatus === 'succeeded') {
     return (
       <div className="ef-page">
         <div className="ef-brandbar">
@@ -454,8 +716,13 @@ const Registration = () => {
         </div>
         <div className="ef-card ef-card--success">
           <div className="ef-success__icon">✓</div>
-          <h2 className="ef-success__title">Profile Submitted</h2>
-          <p className="ef-success__text">{successMessage}</p>
+          <h2 className="ef-success__title">Registration & Payment Complete!</h2>
+          <p className="ef-success__text">{successMessage || 'Your profile has been successfully registered!'}</p>
+          <div className="ef-payment-receipt">
+            <p><strong>Transaction ID:</strong> {paymentData?.transactionId || 'N/A'}</p>
+            <p><strong>Payment Status:</strong> Verified ✓</p>
+            <p><strong>Amount:</strong> ₹1,000</p>
+          </div>
           <button type="button" className="ef-btn ef-btn--primary" onClick={handleStartOver}>
             Register Another Profile
           </button>
@@ -488,6 +755,13 @@ const Registration = () => {
           </div>
         )}
 
+        {paymentStatus === 'failed' && paymentError && (
+          <div className="ef-banner ef-banner--error">
+            <span>{paymentError}</span>
+            <button type="button" className="ef-banner__close" onClick={() => dispatch(resetPaymentStatus())}>×</button>
+          </div>
+        )}
+
         <form onSubmit={(e) => e.preventDefault()}>
           {stepComponents[step]}
 
@@ -508,20 +782,30 @@ const Registration = () => {
             ) : (
               <button
                 type="button"
-                className="ef-btn ef-btn--primary"
+                className="ef-btn ef-btn--primary ef-btn--payment"
                 onClick={handleSubmit}
-                disabled={status === 'loading'}
+                disabled={status === 'loading' || paymentStatus === 'loading'}
               >
-                {status === 'loading' ? (
-                  <span className="ef-spinner-wrap"><span className="ef-spinner" /> Submitting…</span>
+                {status === 'loading' || paymentStatus === 'loading' ? (
+                  <span className="ef-spinner-wrap">
+                    <span className="ef-spinner" /> Processing…
+                  </span>
                 ) : (
-                  'Submit'
+                  'Proceed to Payment'
                 )}
               </button>
             )}
           </div>
         </form>
       </div>
+
+      {/* Payment Dialog - This will now show when isPaymentDialogOpen is true */}
+      <PaymentDialog
+        isOpen={isPaymentDialogOpen}
+        onClose={() => setIsPaymentDialogOpen(false)}
+        onPaymentSubmit={handlePaymentSubmit}
+        isLoading={isPaymentLoading}
+      />
     </div>
   );
 };
